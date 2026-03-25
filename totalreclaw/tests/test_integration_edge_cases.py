@@ -9,7 +9,6 @@ import json
 import os
 import sys
 import tempfile
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -48,6 +47,15 @@ def get_temp_db():
     return path
 
 
+def cleanup_db(path):
+    """Remove DB and any SQLite WAL/SHM sidecar files."""
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.unlink(path + suffix)
+        except FileNotFoundError:
+            pass
+
+
 # ── estimate_tokens edge cases ────────────────────────────────────
 
 def test_estimate_tokens_empty():
@@ -56,7 +64,6 @@ def test_estimate_tokens_empty():
 
 
 def test_estimate_tokens_short():
-    # 7 chars / 3.5 = 2
     result = estimate_tokens("hello!!")
     assert result == 2, f"Expected 2, got {result}"
     print("✅ test_estimate_tokens_short passed")
@@ -70,9 +77,9 @@ def test_estimate_tokens_long():
 
 
 def test_estimate_tokens_unicode():
-    # Unicode chars are still counted by len()
     result = estimate_tokens("🧠" * 10)
-    assert result > 0
+    expected = int(len("🧠" * 10) / 3.5)
+    assert result == expected, f"Expected {expected}, got {result}"
     print("✅ test_estimate_tokens_unicode passed")
 
 
@@ -117,7 +124,7 @@ def test_retrieval_zero_budget():
         assert memories == [], "Zero budget should return empty"
         print("✅ test_retrieval_zero_budget passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_retrieval_tiny_budget_skips_large_memories():
@@ -125,17 +132,13 @@ def test_retrieval_tiny_budget_skips_large_memories():
     try:
         store = MemoryStore(agent_id="test", db_path=db)
         # This reflection is about 42 tokens (150 chars / 3.5)
-        store.save_reflection("x" * 150)
-        store.save_episode("small", importance=5)
+        store.save_reflection("x" * 150)  # ~42 tokens, exceeds budget
+        store.save_episode("small", importance=5)  # ~1 token, fits
         memories = retrieve_memories(store, token_budget=5)
-        # Budget 5 tokens: "small" is ~1.4 tokens; "x"*150 is ~42 tokens
-        # Reflection is tried first but too big, episode backfill should also be tried
-        # Actually: reflection at ~42 tokens > budget 5, so skipped
-        # Directives: none. Goal: none. Episodes: "small" at ~1 token, fits
         assert all(m.content != "x" * 150 for m in memories), "Large reflection should be skipped"
         print("✅ test_retrieval_tiny_budget_skips_large_memories passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_retrieval_no_goal_skips_layer3():
@@ -145,14 +148,12 @@ def test_retrieval_no_goal_skips_layer3():
         store.save_fact("fact with goal", goal_tag="specific-goal", importance=10)
         store.save_episode("ungrouped episode")
         memories = retrieve_memories(store, current_goal=None)
-        # Without goal, layer 3 is skipped. The fact might appear via layer 4 (recent)
-        # but only episodes are in layer 4
         types = [m.memory_type for m in memories]
-        # The episode should be present via backfill
-        assert "episode" in types
+        assert "episode" in types, "Episode should appear via layer 4 backfill"
+        assert "fact" not in types, "Goal-tagged fact should not appear without a matching goal"
         print("✅ test_retrieval_no_goal_skips_layer3 passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── retrieval: all layers exercised ───────────────────────────────
@@ -174,7 +175,7 @@ def test_retrieval_all_four_layers():
         assert "episode" in types
         print("✅ test_retrieval_all_four_layers passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── injection: only reflections section shows first ───────────────
@@ -204,7 +205,7 @@ def test_capture_event_no_goal():
         assert mem.goal_tag is None
         print("✅ test_capture_event_no_goal passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── parse_reflection: nested JSON ─────────────────────────────────
@@ -281,7 +282,7 @@ def test_store_reflection_lessons_with_empty_lesson_key():
         assert len(ids) == 2
         print("✅ test_store_reflection_lessons_with_empty_lesson_key passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── config values ─────────────────────────────────────────────────
@@ -316,7 +317,7 @@ def test_end_session_result_keys():
         assert result["duration_seconds"] >= 0
         print("✅ test_end_session_result_keys passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_llm_returns_unparseable():
@@ -332,7 +333,7 @@ def test_plugin_llm_returns_unparseable():
             f"Unparseable LLM output should fall back, got {result['reflection_status']}"
         print("✅ test_plugin_llm_returns_unparseable passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_capture_uses_plugin_goal():
@@ -346,7 +347,7 @@ def test_plugin_capture_uses_plugin_goal():
         plugin.end_session()
         print("✅ test_plugin_capture_uses_plugin_goal passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_capture_goal_override():
@@ -360,7 +361,7 @@ def test_plugin_capture_goal_override():
         plugin.end_session()
         print("✅ test_plugin_capture_goal_override passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_capture_message_goal_propagation():
@@ -375,7 +376,7 @@ def test_plugin_capture_message_goal_propagation():
         plugin.end_session()
         print("✅ test_plugin_capture_message_goal_propagation passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_session_id_in_result():
@@ -388,7 +389,7 @@ def test_plugin_session_id_in_result():
         assert result["session_id"] == "known-session"
         print("✅ test_plugin_session_id_in_result passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_plugin_context_manager_with_exception():
@@ -404,7 +405,7 @@ def test_plugin_context_manager_with_exception():
         assert not plugin.session_active
         print("✅ test_plugin_context_manager_with_exception passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── End-to-end: multi-session continuity ──────────────────────────
@@ -443,7 +444,7 @@ def test_multi_session_continuity():
 
         print("✅ test_multi_session_continuity passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── build_system_prompt preserves base prompt exactly ─────────────
@@ -480,7 +481,7 @@ def test_capture_user_message_empty():
         assert mid is None
         print("✅ test_capture_user_message_empty passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_capture_user_message_whitespace_only():
@@ -491,7 +492,7 @@ def test_capture_user_message_whitespace_only():
         assert mid is None
         print("✅ test_capture_user_message_whitespace_only passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── should_capture for every defined rule ─────────────────────────

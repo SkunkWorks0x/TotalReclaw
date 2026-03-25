@@ -11,7 +11,6 @@ Run: python -m totalreclaw.tests.test_core_edge_cases
 import os
 import sys
 import tempfile
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -22,6 +21,15 @@ def get_temp_db():
     fd, path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
     return path
+
+
+def cleanup_db(path):
+    """Remove DB and any SQLite WAL/SHM sidecar files."""
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.unlink(path + suffix)
+        except FileNotFoundError:
+            pass
 
 
 # ── save() validation ─────────────────────────────────────────────
@@ -37,7 +45,7 @@ def test_save_invalid_memory_type():
             assert "invalid_type" in str(e)
         print("✅ test_save_invalid_memory_type passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_importance_clamped_high():
@@ -48,7 +56,7 @@ def test_save_importance_clamped_high():
         assert mem.importance == 10, f"Importance should clamp to 10, got {mem.importance}"
         print("✅ test_save_importance_clamped_high passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_importance_clamped_low():
@@ -59,7 +67,7 @@ def test_save_importance_clamped_low():
         assert mem.importance == 1, f"Importance should clamp to 1, got {mem.importance}"
         print("✅ test_save_importance_clamped_low passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_importance_zero_clamps_to_one():
@@ -70,7 +78,7 @@ def test_save_importance_zero_clamps_to_one():
         assert mem.importance == 1, f"Importance 0 should clamp to 1, got {mem.importance}"
         print("✅ test_save_importance_zero_clamps_to_one passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_importance_boundary_one():
@@ -81,7 +89,7 @@ def test_save_importance_boundary_one():
         assert mem.importance == 1
         print("✅ test_save_importance_boundary_one passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_importance_boundary_ten():
@@ -92,7 +100,7 @@ def test_save_importance_boundary_ten():
         assert mem.importance == 10
         print("✅ test_save_importance_boundary_ten passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_returns_memory_with_correct_fields():
@@ -111,7 +119,7 @@ def test_save_returns_memory_with_correct_fields():
         assert len(mem.id) == 36  # UUID format
         print("✅ test_save_returns_memory_with_correct_fields passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_each_valid_type():
@@ -124,7 +132,7 @@ def test_save_each_valid_type():
         assert store.count() == 4
         print("✅ test_save_each_valid_type passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── Convenience save methods ──────────────────────────────────────
@@ -139,7 +147,7 @@ def test_save_episode_defaults():
         assert mem.goal_tag is None
         print("✅ test_save_episode_defaults passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_reflection_defaults():
@@ -151,7 +159,7 @@ def test_save_reflection_defaults():
         assert mem.importance == 8
         print("✅ test_save_reflection_defaults passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_fact_defaults():
@@ -163,7 +171,7 @@ def test_save_fact_defaults():
         assert mem.importance == 6
         print("✅ test_save_fact_defaults passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_directive_defaults():
@@ -173,10 +181,10 @@ def test_save_directive_defaults():
         mem = store.save_directive("dir content")
         assert mem.memory_type == "directive"
         assert mem.importance == 9
-        assert mem.goal_tag is None  # directives have no goal_tag
+        assert mem.goal_tag is None
         print("✅ test_save_directive_defaults passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── get_by_id() ───────────────────────────────────────────────────
@@ -189,7 +197,7 @@ def test_get_by_id_returns_none_for_missing():
         assert result is None, "Should return None for missing ID"
         print("✅ test_get_by_id_returns_none_for_missing passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_by_id_agent_isolation():
@@ -202,7 +210,7 @@ def test_get_by_id_agent_isolation():
         assert result is None, "Agent B should not see Agent A's memories"
         print("✅ test_get_by_id_agent_isolation passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── get_recent() ──────────────────────────────────────────────────
@@ -217,7 +225,7 @@ def test_get_recent_respects_limit():
         assert len(result) == 3, f"Expected 3, got {len(result)}"
         print("✅ test_get_recent_respects_limit passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_recent_filters_by_type():
@@ -232,7 +240,7 @@ def test_get_recent_filters_by_type():
         assert result[0].memory_type == "fact"
         print("✅ test_get_recent_filters_by_type passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_recent_excludes_inactive():
@@ -247,7 +255,7 @@ def test_get_recent_excludes_inactive():
         assert result[0].content == "still active"
         print("✅ test_get_recent_excludes_inactive passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_recent_empty_store():
@@ -258,22 +266,25 @@ def test_get_recent_empty_store():
         assert result == []
         print("✅ test_get_recent_empty_store passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_recent_orders_by_recency():
     db = get_temp_db()
     try:
         store = MemoryStore(agent_id="test", db_path=db)
-        store.save_episode("old")
-        time.sleep(0.01)
-        store.save_episode("new")
+        m_old = store.save_episode("old")
+        m_new = store.save_episode("new")
+        # If timestamps collide, nudge them apart via direct DB update
+        if m_old.created_at == m_new.created_at:
+            with store._connect() as conn:
+                conn.execute("UPDATE memories SET created_at = created_at - 1 WHERE id = ?", (m_old.id,))
         result = store.get_recent(limit=2)
         assert result[0].content == "new", "Most recent should be first"
         assert result[1].content == "old"
         print("✅ test_get_recent_orders_by_recency passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── get_by_goal() ─────────────────────────────────────────────────
@@ -287,7 +298,7 @@ def test_get_by_goal_empty_result():
         assert result == []
         print("✅ test_get_by_goal_empty_result passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_by_goal_respects_limit():
@@ -300,7 +311,7 @@ def test_get_by_goal_respects_limit():
         assert len(result) == 3
         print("✅ test_get_by_goal_respects_limit passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_by_goal_orders_by_importance():
@@ -314,7 +325,7 @@ def test_get_by_goal_orders_by_importance():
         assert result[0].importance >= result[1].importance >= result[2].importance
         print("✅ test_get_by_goal_orders_by_importance passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── get_directives() ──────────────────────────────────────────────
@@ -327,7 +338,7 @@ def test_get_directives_empty():
         assert result == []
         print("✅ test_get_directives_empty passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_directives_excludes_other_types():
@@ -342,7 +353,7 @@ def test_get_directives_excludes_other_types():
         assert result[0].memory_type == "directive"
         print("✅ test_get_directives_excludes_other_types passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── get_last_reflection() ─────────────────────────────────────────
@@ -355,21 +366,23 @@ def test_get_last_reflection_empty():
         assert result is None
         print("✅ test_get_last_reflection_empty passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_get_last_reflection_returns_most_recent():
     db = get_temp_db()
     try:
         store = MemoryStore(agent_id="test", db_path=db)
-        store.save_reflection("old reflection")
-        time.sleep(0.01)
-        store.save_reflection("new reflection")
+        m_old = store.save_reflection("old reflection")
+        m_new = store.save_reflection("new reflection")
+        if m_old.created_at == m_new.created_at:
+            with store._connect() as conn:
+                conn.execute("UPDATE memories SET created_at = created_at - 1 WHERE id = ?", (m_old.id,))
         result = store.get_last_reflection()
         assert result.content == "new reflection"
         print("✅ test_get_last_reflection_returns_most_recent passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── count() ───────────────────────────────────────────────────────
@@ -382,7 +395,7 @@ def test_count_empty():
         assert store.count(memory_type="episode") == 0
         print("✅ test_count_empty passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_count_by_type():
@@ -398,7 +411,7 @@ def test_count_by_type():
         assert store.count(memory_type="directive") == 0
         print("✅ test_count_by_type passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_count_excludes_inactive():
@@ -411,7 +424,7 @@ def test_count_excludes_inactive():
         assert store.count() == 1
         print("✅ test_count_excludes_inactive passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── mark_accessed() ───────────────────────────────────────────────
@@ -424,7 +437,7 @@ def test_mark_accessed_empty_list():
         store.mark_accessed([])
         print("✅ test_mark_accessed_empty_list passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_mark_accessed_increments():
@@ -439,7 +452,7 @@ def test_mark_accessed_increments():
         assert updated.last_accessed is not None
         print("✅ test_mark_accessed_increments passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_mark_accessed_multiple_ids():
@@ -453,7 +466,7 @@ def test_mark_accessed_multiple_ids():
         assert store.get_by_id(m2.id).access_count == 1
         print("✅ test_mark_accessed_multiple_ids passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── deactivate() ──────────────────────────────────────────────────
@@ -464,16 +477,15 @@ def test_deactivate_makes_invisible():
         store = MemoryStore(agent_id="test", db_path=db)
         mem = store.save_episode("test")
         store.deactivate(mem.id)
-        # get_by_id still returns it (it queries by id, not is_active)
+        # get_by_id still returns deactivated memories (no is_active filter)
         found = store.get_by_id(mem.id)
         assert found is not None
         assert found.is_active is False
-        # But it shouldn't appear in get_recent
         recent = store.get_recent()
         assert len(recent) == 0
         print("✅ test_deactivate_makes_invisible passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_deactivate_nonexistent_id():
@@ -484,7 +496,7 @@ def test_deactivate_nonexistent_id():
         store.deactivate("nonexistent-uuid")
         print("✅ test_deactivate_nonexistent_id passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── new_session() ─────────────────────────────────────────────────
@@ -500,7 +512,7 @@ def test_new_session_generates_uuid():
         assert len(new_id) == 36
         print("✅ test_new_session_generates_uuid passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_new_session_custom_id():
@@ -512,7 +524,7 @@ def test_new_session_custom_id():
         assert store.session_id == "custom-session-42"
         print("✅ test_new_session_custom_id passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_new_session_memories_use_new_id():
@@ -525,7 +537,7 @@ def test_new_session_memories_use_new_id():
         assert mem.session_id == "session-2"
         print("✅ test_new_session_memories_use_new_id passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── stats() ───────────────────────────────────────────────────────
@@ -542,7 +554,7 @@ def test_stats_empty_store():
         assert s["db_path"] == db
         print("✅ test_stats_empty_store passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_stats_with_data():
@@ -564,7 +576,7 @@ def test_stats_with_data():
         assert s["total_sessions"] == 2
         print("✅ test_stats_with_data passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_stats_excludes_inactive():
@@ -578,7 +590,7 @@ def test_stats_excludes_inactive():
         assert s["total_active_memories"] == 1
         print("✅ test_stats_excludes_inactive passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── Multi-agent isolation ─────────────────────────────────────────
@@ -597,7 +609,7 @@ def test_multi_agent_isolation():
         assert store_b.get_directives() == []
         print("✅ test_multi_agent_isolation passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── Unicode and special content ───────────────────────────────────
@@ -612,7 +624,7 @@ def test_save_unicode_content():
         assert loaded.content == content
         print("✅ test_save_unicode_content passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_very_long_content():
@@ -625,7 +637,7 @@ def test_save_very_long_content():
         assert len(loaded.content) == 100_000
         print("✅ test_save_very_long_content passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_content_with_sql_injection_attempt():
@@ -636,11 +648,10 @@ def test_save_content_with_sql_injection_attempt():
         mem = store.save_episode(evil)
         loaded = store.get_by_id(mem.id)
         assert loaded.content == evil
-        # Table should still work
-        assert store.count() == 1
+        assert store.count() == 1, "Table should survive injection attempt"
         print("✅ test_save_content_with_sql_injection_attempt passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_save_content_with_newlines_and_tabs():
@@ -653,7 +664,7 @@ def test_save_content_with_newlines_and_tabs():
         assert loaded.content == content
         print("✅ test_save_content_with_newlines_and_tabs passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── decay_old_reflections edge cases ──────────────────────────────
@@ -666,7 +677,7 @@ def test_decay_with_no_reflections():
         store.decay_old_reflections(keep_recent=5, importance_penalty=2)
         print("✅ test_decay_with_no_reflections passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 def test_decay_with_fewer_than_keep_recent():
@@ -681,7 +692,7 @@ def test_decay_with_fewer_than_keep_recent():
             assert r.importance == 8
         print("✅ test_decay_with_fewer_than_keep_recent passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 # ── Init with custom session_id ───────────────────────────────────
@@ -695,7 +706,7 @@ def test_init_with_custom_session_id():
         assert mem.session_id == "my-session"
         print("✅ test_init_with_custom_session_id passed")
     finally:
-        os.unlink(db)
+        cleanup_db(db)
 
 
 if __name__ == "__main__":
