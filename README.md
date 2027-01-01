@@ -51,8 +51,10 @@ Session 3: Agent loads ALL prior context. Finishes the job.
 
 ### Quick Start (Open Source)
 
+From the repository root with Python 3.10 or later, run
+
 ```bash
-pip install ./totalreclaw
+python -m pip install .
 ```
 
 ```python
